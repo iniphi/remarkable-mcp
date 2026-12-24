@@ -14,6 +14,7 @@ Run: python -m pytest tests/test_surface.py
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -48,6 +49,7 @@ def _run(env: dict[str, str], body: str) -> subprocess.CompletedProcess:
                           timeout=180, env=child)
 
 
+@functools.lru_cache(maxsize=None)
 def registered(surface_name: str | None) -> list[str]:
     """Tool names actually registered under a given RM_MCP_SURFACE."""
     env = {} if surface_name is None else {"RM_MCP_SURFACE": surface_name}
@@ -58,6 +60,7 @@ def registered(surface_name: str | None) -> list[str]:
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
+@functools.lru_cache(maxsize=None)
 def constant(name: str) -> list[str]:
     proc = _run({}, f"from rm_mcp import surface\n"
                     f"print(json.dumps(sorted(surface.{name})))\n")

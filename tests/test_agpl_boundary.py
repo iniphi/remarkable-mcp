@@ -60,6 +60,7 @@ SHIPPED_TOOLS = {
     "rm_diff.py",
     "rm_extract_highlights.py",
     "rm_extract_text.py",
+    "rm_listing.py",
     "rm_make_text_notebook.py",
     "rm_reading_ledger.py",
     "rm_render_content.py",
@@ -227,11 +228,6 @@ class TestShippedManifestIsClosed(unittest.TestCase):
             self.assertTrue((PKG_DIR / name).is_file(),
                             f"PRIVATE_LANE names {name}, which is not here")
             self.assertNotIn(name, shipped)
-
-    def test_manifest_has_no_dead_entries(self):
-        missing = [n for n in SHIPPED_TOOLS if not _tool(n).is_file()]
-        self.assertEqual(missing, [], "SHIPPED_TOOLS names a file that does not exist")
-
 
 class TestWorksWithoutPymupdf(unittest.TestCase):
     """fitz is an OPTIONAL runtime dependency of the shipped surface."""

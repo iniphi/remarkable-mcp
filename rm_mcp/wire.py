@@ -223,6 +223,32 @@ class RateLimitMiddleware:
         await self._app(scope, receive, send)
 
 
+_BEARER = b"bearer "
+
+
+def _presented_credentials(headers: dict[bytes, bytes], api_key_header: bytes) -> list[bytes]:
+    """Every token value the request carries, in the two places we read."""
+    found: list[bytes] = []
+    api_key = headers.get(api_key_header, b"")
+    if api_key[:len(_BEARER)].lower() == _BEARER:
+        api_key = api_key[len(_BEARER):]
+    if api_key:
+        found.append(api_key)
+    authorization = headers.get(b"authorization", b"")
+    if authorization[:len(_BEARER)].lower() == _BEARER:
+        token = authorization[len(_BEARER):].strip()
+        if token:
+            found.append(token)
+    return found
+
+
+def _widest_grant(credentials: list[bytes], table: dict[bytes, int]) -> int | None:
+    """The highest scope any presented credential earns, or None."""
+    grants = [g for g in (authz.granted_scope(c, table) for c in credentials)
+              if g is not None]
+    return max(grants) if grants else None
+
+
 class ScopedTokenAuthMiddleware:
     """Require a token whose scope covers what the request is asking for.
 
@@ -235,6 +261,14 @@ class ScopedTokenAuthMiddleware:
     That costs a dict rebuild per request and buys two things: a test can
     patch the environment without rebuilding the chain, and a process that
     reloads its own environment picks up a rotated secret without a restart.
+
+    Two places are read: the configured header (`x-api-key`, optionally
+    holding "Bearer <token>") and `Authorization: Bearer <token>`. A hosted
+    agent sandbox can inject a credential only as a header it adds for the
+    host, usually Authorization, while the client still sends its own
+    x-api-key holding a placeholder. Each value is checked against the same
+    token table and the widest scope earned wins, so a second header admits
+    nothing that was not already a valid token.
     """
 
     def __init__(self, app, header_name: str = "x-api-key") -> None:
@@ -246,10 +280,8 @@ class ScopedTokenAuthMiddleware:
             await self._app(scope, receive, send)
             return
         headers = dict(scope.get("headers") or [])
-        presented = headers.get(self._header, b"")
-        if presented.startswith(b"Bearer "):
-            presented = presented[len(b"Bearer "):]
-        granted = authz.granted_scope(presented, authz.token_table())
+        granted = _widest_grant(
+            _presented_credentials(headers, self._header), authz.token_table())
         if granted is None:
             await _text_response(send, 401, "unauthorized")
             return

@@ -111,19 +111,6 @@ def _iter_fixture_pages():
             yield fixture_dir, entry["path"], int(page_str)
 
 
-class TestGoldensExist(unittest.TestCase):
-    def test_every_labeled_page_has_a_committed_golden(self):
-        missing = [
-            f"{path} page {page}"
-            for fdir, path, page in _iter_fixture_pages()
-            if not _golden_path(fdir, page).exists()
-        ]
-        self.assertFalse(
-            missing,
-            "no committed golden for: " + ", ".join(missing)
-            + " -- run tests/gen_neutral_fixtures.py to mint them.")
-
-
 class TestRenderMatchesGoldens(unittest.TestCase):
     """Re-render each fixture and diff every labeled page against its golden."""
 

@@ -216,6 +216,69 @@ class TestTokenScoping(unittest.TestCase):
         self.assertEqual(sink.status, 401)
 
 
+class TestAuthorizationBearer(unittest.TestCase):
+    """`Authorization: Bearer <token>` is accepted beside `x-api-key`.
+
+    A hosted agent sandbox can inject a credential only as a header it adds
+    to every request for the host, and the common form is
+    `Authorization: Bearer`. The client then still sends its own `x-api-key`,
+    holding a placeholder. So the server tries both and grants the widest
+    scope any presented credential earns; each one is checked against the
+    same token table, so this admits no credential that was not already valid.
+    """
+
+    TOKENS = TestTokenScoping.TOKENS
+
+    def _call(self, headers: dict[str, str], body: bytes) -> _Sink:
+        sink = _Sink()
+        with clean_env(**self.TOKENS):
+            run_chain(http_scope(headers=headers), body, sink)
+        return sink
+
+    def test_bearer_alone_is_accepted(self):
+        sink = self._call({"Authorization": "Bearer read-secret"},
+                          tool_call("rm_list", path="/x"))
+        self.assertEqual(sink.status, 200)
+        self.assertTrue(sink.reached)
+
+    def test_bearer_scope_is_still_enforced(self):
+        sink = self._call({"Authorization": "Bearer read-secret"},
+                          tool_call("rm_push_file", path="a"))
+        self.assertEqual(sink.status, 403)
+        self.assertFalse(sink.reached)
+
+    def test_placeholder_api_key_beside_a_real_bearer_is_accepted(self):
+        """The sandbox case: the client's x-api-key is a placeholder and the
+        proxy adds the real token as Authorization: Bearer."""
+        sink = self._call({"x-api-key": "proxy-injected",
+                           "Authorization": "Bearer write-secret"},
+                          tool_call("rm_push_file", path="a"))
+        self.assertEqual(sink.status, 200)
+
+    def test_the_wider_of_two_valid_credentials_wins(self):
+        sink = self._call({"x-api-key": "read-secret",
+                           "Authorization": "Bearer write-secret"},
+                          tool_call("rm_push_file", path="a"))
+        self.assertEqual(sink.status, 200)
+
+    def test_an_invalid_bearer_is_401(self):
+        sink = self._call({"Authorization": "Bearer not-a-token"},
+                          tool_call("rm_list"))
+        self.assertEqual(sink.status, 401)
+        self.assertFalse(sink.reached)
+
+    def test_authorization_without_the_bearer_scheme_is_not_read(self):
+        for value in ("read-secret", "Basic read-secret"):
+            with self.subTest(value=value):
+                sink = self._call({"Authorization": value}, tool_call("rm_list"))
+                self.assertEqual(sink.status, 401)
+
+    def test_bearer_scheme_is_case_insensitive(self):
+        sink = self._call({"Authorization": "bearer read-secret"},
+                          tool_call("rm_list", path="/x"))
+        self.assertEqual(sink.status, 200)
+
+
 class TestLegacyTokenCompatibility(unittest.TestCase):
     """RM_MCP_AUTH_TOKEN must keep behaving exactly as it did before scoping."""
 

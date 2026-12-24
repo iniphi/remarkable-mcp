@@ -230,8 +230,10 @@ the client sets `CLAUDE_PROJECT_DIR`, never from the working directory.
   `rm_get_highlights`,
   `rm_render`, `rm_page_image`, `rm_page_ink`.
 - **Manage.** `rm_move`, `rm_delete`. Both default to `dry_run=True` and
-  return a plan; `rm_delete` never recurses. Both refuse paths outside the
-  managed roots unless told otherwise.
+  return a plan; `rm_delete` never recurses. Both read the folder first and
+  refuse when the name would match more than the one entry you gave, because
+  rmapi treats a name as a case-insensitive pattern. Both refuse paths outside
+  the managed roots unless told otherwise.
 
 Worth knowing:
 

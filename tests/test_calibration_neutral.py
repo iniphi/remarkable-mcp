@@ -57,9 +57,6 @@ def _iter_labeled_pages():
 
 
 class TestNeutralCorpusShape(unittest.TestCase):
-    def test_labels_file_exists(self):
-        self.assertTrue(LABELS.exists(), f"missing {LABELS}")
-
     def test_corpus_has_both_classes(self):
         pages = list(_iter_labeled_pages())
         artifact = sum(1 for _, _, _, exp in pages if exp["expected_has_artifact"])

@@ -18,6 +18,7 @@ from .config import RMAPI_BIN, rm_config
 from .envelope import (RmapiAuthError, RmapiNotFoundError,
                        RmapiThrottledError, looks_unauthenticated,
                        make_warning)
+from rm_listing import one_entry  # noqa: E402  (a tools/ module; .config puts it on the path)
 
 
 def _run(args: list[str], timeout: int = 60,
@@ -236,18 +237,33 @@ def get(device_path: str, dest_dir: Path, timeout: int = 300) -> Path:
     return bundles[0]
 
 
+def _only(device_path: str) -> str:
+    """The rmapi argument that names this entry alone, for mv and rm.
+
+    rmapi reads the last segment as a case-insensitive pattern and acts on every
+    match, so the parent folder is read first. Raises (NotOnTablet, SeveralMatches
+    or RmapiError), with nothing changed, unless exactly the named entry matches.
+    """
+    def run(*args: str, check: bool = False,
+            timeout: float = 60) -> subprocess.CompletedProcess:
+        return _run(list(args), timeout=int(timeout))
+
+    argument, _ = one_entry("/" + device_path.strip("/"), run)
+    return argument
+
+
 def mv(src: str, dest: str, timeout: int = 60) -> None:
-    """Move/rename a device entry (V2-3 transport)."""
-    proc = _run(["mv", src, dest], timeout=timeout)
+    """Move/rename the one device entry `src` names (V2-3 transport)."""
+    proc = _run(["mv", _only(src), dest], timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"rmapi mv {src} -> {dest} failed: "
                            f"{proc.stderr.strip() or proc.stdout.strip()}")
 
 
 def rm(device_path: str, timeout: int = 60) -> None:
-    """Delete a device entry (V2-3 transport). No recursion -- the tool
-    layer refuses non-empty folders before calling this."""
-    proc = _run(["rm", device_path], timeout=timeout)
+    """Delete the one device entry this path names (V2-3 transport). No
+    recursion -- the tool layer refuses non-empty folders before calling this."""
+    proc = _run(["rm", _only(device_path)], timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"rmapi rm {device_path} failed: "
                            f"{proc.stderr.strip() or proc.stdout.strip()}")
